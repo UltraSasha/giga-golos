@@ -228,3 +228,76 @@ def test_golos_snova_is_text_unless_request():
     assert _b.parse_redo("Голос, снова") == ""
     assert _b.parse_redo("Голос, заново, сделай короче") == "сделай короче"
     assert _b.parse_redo("Голос, ещё раз, попроще") == "попроще"
+
+
+# ── обращения из настроек (wake_words)
+@pytest.fixture
+def wake():
+    """Поменять обращения на время теста и вернуть встроенные после."""
+    yield _b.set_wake_words
+    _b.set_wake_words(_b.DEFAULT_WAKE_WORDS)
+
+
+def test_custom_single_word_needs_pause_and_request(wake):
+    wake(["секретарь"])
+    assert _b.parse_command("Встреча в среду. Секретарь, переведи на английский") == \
+        ("Встреча в среду.", "переведи на английский")
+    assert _b.parse_command("Текст письма. СЕКРЕТАРЬ, пожалуйста, сократи") == \
+        ("Текст письма.", "пожалуйста, сократи")
+    assert _b.parse_command("Позвонил наш секретарь переведи звонок") is None   # без паузы
+    assert _b.parse_command("Отчёт готов. Секретарь ушёл домой") is None        # не просьба
+    # прежнее обращение больше не работает
+    assert _b.parse_command("Встреча в среду. Голос, переведи") is None
+    assert _b.wake_words() == ["секретарь"]
+
+
+def test_custom_multi_word_always(wake):
+    wake(["Эй   Помощник", "умный ёжик"])
+    assert _b.parse_command("Текст письма эй помощник сократи") == ("Текст письма", "сократи")
+    assert _b.parse_command("Текст письма, эй, помощник: что-нибудь придумай") == \
+        ("Текст письма", "что-нибудь придумай")
+    assert _b.parse_command("Текст. Умный ежик, переведи") == ("Текст.", "переведи")
+    assert _b.parse_command("Текст письма помощник сократи") is None
+
+
+def test_custom_cancel_redo_strip(wake):
+    wake(["секретарь", "эй помощник"])
+    assert _b.cancelled_body("Купить хлеб. Секретарь, отмена") == "Купить хлеб."
+    assert _b.cancelled_body("наш секретарь отмена") is None          # перед словом не пауза
+    assert _b.cancelled_body("Купить хлеб эй помощник отбой") == "Купить хлеб"
+    assert _b.cancelled_body("Секретарь, отмена, и ещё текст") is None
+    assert _b.parse_redo("Секретарь, ещё раз, попроще") == "попроще"
+    assert _b.parse_redo("Эй помощник, переделай") == ""
+    assert _b.parse_redo("Секретарь снова опоздал") is None
+    assert _b.parse_redo("Привет. Секретарь, ещё раз") is None
+    assert _b.strip_address("Секретарь, сделай короче.") == "сделай короче"
+    assert _b.strip_address("Эй помощник сделай короче") == "сделай короче"
+    assert _b.strip_address("Голос, сделай короче") == "Голос, сделай короче"
+
+
+def test_wake_words_escaped_and_normalized(wake):
+    assert wake(["", "  ", "ой", "а+б", "а+бв", "Ёлка", "ёлка", "c++ бот"]) == ["а+бв", "елка", "c++ бот"]
+    assert _b.parse_command("Текст. Ёлка, переведи") == ("Текст.", "переведи")
+    assert _b.parse_command("Текст. А+бв, переведи") == ("Текст.", "переведи")
+    assert _b.parse_command("Текст. Аабв, переведи") is None
+    assert _b.parse_command("Текст c++ бот сократи") == ("Текст", "сократи")
+    assert wake("секретарь, эй помощник") == ["секретарь", "эй помощник"]   # строка — через запятую
+
+
+def test_no_wake_words_no_commands(wake):
+    assert wake([]) == []
+    assert _b.parse_command("Текст. Голос, переведи") is None
+    assert _b.parse_command("Текст гига голос сократи") is None
+    assert _b.cancelled_body("Текст. Голос, отмена") is None
+    assert _b.parse_redo("Голос, ещё раз") is None
+    assert _b.strip_address("Голос, сделай короче.") == "Голос, сделай короче"
+
+
+def test_default_wake_words_restore_behaviour(wake):
+    wake(["секретарь"])
+    assert wake(_b.DEFAULT_WAKE_WORDS) == ["голос", "гига голос"]
+    assert _b.parse_command("Жду ответа. Голос, исправь") == ("Жду ответа.", "исправь")
+    assert _b.parse_command("Это мой голос, послушай") is None
+    assert _b.cancelled_body("Гига Голос отмена") == ""
+    assert _b.parse_redo("Гига голос, переделай короче") == "короче"
+    assert _b.strip_address("Гига Голос, переведи.") == "переведи"

@@ -143,18 +143,17 @@ SELECTION_PROMPT = """\
 Помни: верни только готовый текст, ничего больше."""
 
 
-# Обращение — «Голос» («Гига Голос»). Прежнее «Писарь» (Гига Писарь) больше не
-# обращение: после переименования это просто слово, и «…Писарь. Отмена» не должно
-# выбрасывать диктовку.
-
-# ── Обращение «Голос» (имя продукта «Гига Голос»).
-# «Голос» — обычное слово («мой голос», «голос у неё…»), поэтому правила строже, чем
-# у прежнего «Писаря»: «Гига Голос» узнаётся всегда, а просто «Голос» — только после паузы
-# (в начале диктовки или после знака: GigaAM ставит его на паузе — «.», «,», «—»…),
-# а не после слова («мой голос»), и только если дальше идёт просьба («переведи»,
-# «сделай», «убери»…). Отмена — в самом конце, «ещё раз» — в самом начале.
+# ── Обращения (по умолчанию «Голос» и «Гига Голос», список — в настройках, wake_words).
+# Обращение из одного слова («голос») — обычное слово в речи («мой голос», «голос у неё…»),
+# поэтому оно узнаётся только после паузы (в начале диктовки или после знака: GigaAM
+# ставит его на паузе — «.», «,», «—»…), а не после слова («мой голос»), и только если
+# дальше идёт просьба («переведи», «сделай», «убери»…). Обращение из нескольких слов
+# («гига голос», «эй помощник») случайно почти не звучит и узнаётся всегда.
+# Отмена — в самом конце, «ещё раз» — в самом начале.
+DEFAULT_WAKE_WORDS = ("голос", "гига голос")
 _GOLOS_SEP = r"[\s,.:!—–-]*"
-_GOLOS_RE = re.compile(r"(?P<giga>гига[\s,—–-]+)?голос\b(?P<sep>" + _GOLOS_SEP + ")", re.IGNORECASE)
+_WORD_JOIN = r"[\s,—–-]+"        # между словами обращения: «гига голос», «гига, голос», «гига-голос»
+_CANCEL_WORDS = r"(?:отмена|отмени|отменить|отбой)"
 # Похоже ли следующее слово на просьбу. Не по одному окончанию («мамы», «Пети» — не просьбы),
 # а по списку команд, с которыми обращаются к правке текста, и узкому правилу для глаголов
 # на -уй/-ай/-яй/-ей («сформулируй», «поменяй»). Формы на -те («переведите») — тоже.
@@ -203,26 +202,88 @@ def _looks_like_request(text: str) -> bool:
     return _is_command_word(words[0])
 
 
+def normalize_wake_words(words) -> list[str]:
+    """Обращения из настроек: нижний регистр, ё → е, без лишних пробелов и повторов;
+    пустые и короче 3 букв отбрасываются. Строка — как список через запятую."""
+    if isinstance(words, str):
+        words = words.split(",")
+    out: list[str] = []
+    for w in words or ():
+        if not isinstance(w, str):
+            continue
+        parts = [x for x in re.split(r"[\s,—–-]+", w.lower().replace("ё", "е")) if x]
+        w = " ".join(parts)
+        if sum(ch.isalnum() for ch in w) >= 3 and w not in out:
+            out.append(w)
+    return out
+
+
+def _phrase_re(words: list[str]) -> str:
+    """Альтернатива регулярки для обращений: длинные первыми, ё/е без разницы,
+    спецсимволы экранированы, между словами — пробел, запятая или тире."""
+    def word(w: str) -> str:
+        return "".join("[её]" if ch == "е" else re.escape(ch) for ch in w)
+    alts = [_WORD_JOIN.join(word(x) for x in w.split(" ")) for w in sorted(words, key=len, reverse=True)]
+    return "(?:" + "|".join(alts) + ")"
+
+
+class _Wake:
+    """Регулярки, собранные под текущий список обращений."""
+
+    def __init__(self, words: list[str]):
+        self.words = words
+        single = [w for w in words if " " not in w]
+        multi = [w for w in words if " " in w]
+        self.any = bool(words)
+        if not words:
+            return
+        f = re.IGNORECASE
+        b, e = r"(?<![\w])", r"(?![\w])"
+        every = _phrase_re(words)
+        alts = []
+        if multi:
+            alts.append(f"(?P<multi>{_phrase_re(multi)})")
+        if single:
+            alts.append(f"(?P<single>{_phrase_re(single)})")
+        self.address = re.compile(b + "(?:" + "|".join(alts) + ")" + e + "(?P<sep>" + _GOLOS_SEP + ")", f)
+        cancel = (r"(?:^|(?<=[.!?…,\n]))\s*(?P<addr>" + every + _GOLOS_SEP + _CANCEL_WORDS + r")[\s.!]*$")
+        if multi:
+            cancel += (r"|" + b + "(?P<addr2>" + _phrase_re(multi) + _GOLOS_SEP + _CANCEL_WORDS
+                       + r")[\s.!]*$")
+        self.cancel = re.compile(cancel, f)
+        self.redo = re.compile(
+            r"^\s*" + every + e + _GOLOS_SEP
+            + r"(?:ещ[её]\s+раз|переделай|переделать|заново|снова)\b[\s,.:!;—–-]*(.*)$", f | re.DOTALL)
+        self.redo_word = re.compile(r"\s*" + every + r"[\s,.:!—–-]*([а-яё]+)", f)
+        self.leading = re.compile(r"^\s*" + every + r"[\s,.:!—–-]+", f)
+
+
+_wake = _Wake(normalize_wake_words(DEFAULT_WAKE_WORDS))
+
+
+def set_wake_words(words) -> list[str]:
+    """Пересобрать регулярки под обращения из настроек; возвращает итоговый список.
+    Пустой список — обращений нет: команды голосом выключены."""
+    global _wake
+    norm = normalize_wake_words(words)
+    if norm != _wake.words:
+        _wake = _Wake(norm)
+    return list(norm)
+
+
+def wake_words() -> list[str]:
+    return list(_wake.words)
+
+
 def _golos_address(text: str, m: re.Match) -> bool:
     """Это обращение «Голос, …», а не слово «голос» в обычной речи?"""
-    if m.group("giga"):
+    if m.groupdict().get("multi"):
         return True
     before = text[:m.start()].rstrip(" \t\"«»“”'")
     if before and before[-1] not in _PAUSE:
         return False
     return _looks_like_request(text[m.end():])
 
-
-_GOLOS_CANCEL_RE = re.compile(
-    r"(?:^|(?<=[.!?…,\n]))\s*(?P<addr>(?:гига[\s,—–-]+)?голос" + _GOLOS_SEP
-    + r"(?:отмена|отмени|отменить|отбой))[\s.!]*$"
-    r"|(?P<addr2>гига[\s,—–-]+голос" + _GOLOS_SEP + r"(?:отмена|отмени|отменить|отбой))[\s.!]*$",
-    re.IGNORECASE)
-_GOLOS_REDO_RE = re.compile(
-    r"^\s*(?:гига[\s,—–-]+)?голос" + _GOLOS_SEP
-    + r"(?:ещ[её]\s+раз|переделай|переделать|заново|снова)\b[\s,.:!;—–-]*(.*)$",
-    re.IGNORECASE | re.DOTALL)
-_GOLOS_LEADING_RE = re.compile(r"^\s*(?:гига[\s,—–-]+)?голос[\s,.:!—–-]+", re.IGNORECASE)
 
 _TRAILING_JUNK = ",—–-"
 
@@ -236,7 +297,9 @@ def _trim_body(body: str) -> str:
 
 def parse_command(text: str) -> tuple[str, str] | None:
     """«Текст. Голос, команда» -> (текст, команда); None, если обращения нет или нечего править."""
-    spans = [(m.start(), m.end()) for m in _GOLOS_RE.finditer(text) if _golos_address(text, m)]
+    if not _wake.any:
+        return None
+    spans = [(m.start(), m.end()) for m in _wake.address.finditer(text) if _golos_address(text, m)]
     if not spans:
         return None
     start, end = max(spans)   # побеждает последнее обращение: в самом тексте оно тоже может встретиться
@@ -250,13 +313,15 @@ def parse_command(text: str) -> tuple[str, str] | None:
 def parse_redo(text: str) -> str | None:
     """«Голос, ещё раз [команда]» -> команда («» если её нет). Если до обращения есть
     надиктованный текст или сразу после него нет слова «переделать», это не оно: None."""
-    m = _GOLOS_REDO_RE.match(text)
+    if not _wake.any:
+        return None
+    m = _wake.redo.match(text)
     if not m:
         return None
     rest = m.group(1).strip().rstrip(".!?").strip()
     # «снова»/«заново» — обычные слова («Голос снова дрожал…»): считаем их просьбой
     # переделать, только если после них ничего нет или идёт команда.
-    word = re.match(r"\s*(?:гига[\s,—–-]+)?голос[\s,.:!—–-]*([а-яё]+)", text, re.IGNORECASE)
+    word = _wake.redo_word.match(text)
     if word and word.group(1).lower() in ("снова", "заново") and rest and not _looks_like_request(rest):
         return None
     return rest
@@ -265,16 +330,20 @@ def parse_redo(text: str) -> str | None:
 def cancelled_body(text: str) -> str | None:
     """«Голос, отмена» в самом конце: дубль выбрасывается. Возвращает то, что было сказано
     до этого (может быть пусто), или None, если такого конца нет."""
-    m = _GOLOS_CANCEL_RE.search(text)
+    if not _wake.any:
+        return None
+    m = _wake.cancel.search(text)
     if not m:
         return None
-    start = m.start("addr") if m.group("addr") else m.start("addr2")
+    start = m.start("addr") if m.group("addr") is not None else m.start("addr2")
     return _trim_body(text[:start])
 
 
 def strip_address(text: str) -> str:
     """«Голос, сделай короче» -> «сделай короче»: обращение перед командой над выделенным необязательно."""
-    return _GOLOS_LEADING_RE.sub("", text).strip().rstrip(".!")
+    if _wake.any:
+        text = _wake.leading.sub("", text)
+    return text.strip().rstrip(".!")
 
 
 def action_label(command: str | None) -> str:

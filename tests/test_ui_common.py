@@ -98,3 +98,18 @@ def test_choose_ui():
     assert launch.choose_ui("gtk3", lambda: True) == "gtk3"
     assert launch.choose_ui(None, lambda: True) == "gtk4"
     assert launch.choose_ui(None, lambda: False) == "gtk3"
+
+
+def test_wake_words_saved_as_list(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "CONFIG_DIR", str(tmp_path))
+    monkeypatch.setattr(config, "CONFIG_PATH", str(tmp_path / "config.toml"))
+    assert config.load()["wake_words"] == ["голос", "гига голос"]
+    st = uc.Settings()
+    assert uc.wake_words_text(st.cfg["wake_words"]) == "голос, гига голос"
+    st.cfg["wake_words"] = uc.parse_wake_words(" Секретарь ,эй  помощник,, ой")
+    st.flush()
+    assert config.load()["wake_words"] == ["секретарь", "эй помощник"]
+    assert 'wake_words = ["секретарь", "эй помощник"]' in (tmp_path / "config.toml").read_text("utf-8")
+    st.cfg["wake_words"] = uc.parse_wake_words("")
+    st.flush()
+    assert config.load()["wake_words"] == []      # пусто — команд по обращению нет

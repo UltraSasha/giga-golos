@@ -9,6 +9,7 @@
 - «…текст. Голос, переведи на английский» — команда Мозгу над текстом;
 - выделили текст и сказали команду — Мозг правит выделенное;
 - «Голос, ещё раз[, короче]» — переделать прошлую диктовку и заменить её;
+  обращения («Голос», «Гига Голос») задаются в настройках (wake_words);
 - «править каждую диктовку» — всё через Мозг (короткие — как есть);
 - простой синтаксис, свой знак в конце;
 - плашка «Слушаю / Распознаю / Причёсываю…», трей, окно настроек;
@@ -50,7 +51,7 @@ SYSTEM_PYTHON = "/usr/bin/python3"   # GTK живёт в системном pyth
 SOUNDS = "/usr/share/sounds/freedesktop/stereo/"
 SOUND_START = SOUNDS + "audio-volume-change.oga"
 SOUND_DONE = SOUNDS + "message.oga"
-REDO_WINDOW = 120.0      # «Писарь, ещё раз» — только пока прошлая вставка свежая
+REDO_WINDOW = 120.0      # «<обращение>, ещё раз» — только пока прошлая вставка свежая
 SELECTION_FRESH = 30.0   # выделение старше — не считаем: его давно забыли
 
 RUNTIME = config.RUNTIME_DIR
@@ -330,6 +331,7 @@ class Daemon:
         self.cfg = config.load()
         self.cfg_mtime = config.mtime()
         self.dictionary = config.load_dictionary()
+        brain.set_wake_words(self.cfg.get("wake_words", brain.DEFAULT_WAKE_WORDS))
         wayland = os.environ.get("XDG_SESSION_TYPE") != "x11"
         from . import backends
         self.backend = backends.Wayland() if wayland else backends.X11()
@@ -369,6 +371,7 @@ class Daemon:
         self.cfg = config.load()
         self.cfg_mtime = config.mtime()
         self.dictionary = config.load_dictionary()
+        brain.set_wake_words(self.cfg.get("wake_words", brain.DEFAULT_WAKE_WORDS))
         log("настройки перечитаны")
 
     def brain_usable(self) -> bool:
@@ -584,7 +587,7 @@ class Daemon:
             self.overlay.hint("Отменено, ничего не вставил", 2500)
             return
 
-        # «Голос, ещё раз[, команда]»: переделать прошлую диктовку и заменить её.
+        # «<обращение>, ещё раз[, команда]»: переделать прошлую диктовку и заменить её.
         redo = brain.parse_redo(text)
         if redo is not None:
             self.redo(redo)

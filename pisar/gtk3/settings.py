@@ -381,6 +381,12 @@ class SettingsWindow(Gtk.ApplicationWindow):
                        "Как Мозг пишет о вас самих; о других — как услышал")
         g.connect("changed", lambda w: self._set(
             "user_gender", "female" if w.get_active() == 1 else "male"))
+        words = Gtk.Entry(text=uc.wake_words_text(self.cfg.get("wake_words")), hexpand=True)
+        words.connect("changed", lambda w: self._set("wake_words", uc.parse_wake_words(w.get_text())))
+        row(lb, uc.WAKE_WORDS_TITLE, "", words, expand=True)
+        hint = Gtk.ListBoxRow(activatable=False, selectable=False)
+        hint.add(label(uc.WAKE_WORDS_HINT, dim=True, margin_start=12, margin_end=12, margin_bottom=8))
+        lb.add(hint)
 
         _, lb = p.section("Профили серверов",
                           "Любой OpenAI-совместимый сервер. Готовых шаблонов нет: "

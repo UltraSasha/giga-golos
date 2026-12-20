@@ -238,6 +238,15 @@ class SettingsWindow(Adw.PreferencesWindow):
         gender.connect("notify::selected", lambda w, _: self._set(
             "user_gender", "female" if w.get_selected() == 1 else "male"))
         g.add(gender)
+        words = Adw.EntryRow(title=uc.WAKE_WORDS_TITLE,
+                             text=uc.wake_words_text(self.cfg.get("wake_words")))
+        words.set_tooltip_text(uc.WAKE_WORDS_HINT)
+        words.connect("changed", lambda w: self._set("wake_words", uc.parse_wake_words(w.get_text())))
+        g.add(words)
+        hint = Gtk.Label(label=uc.WAKE_WORDS_HINT, xalign=0, wrap=True, margin_top=6)
+        hint.add_css_class("dim-label")
+        hint.add_css_class("caption")
+        g.add(hint)
         p.add(g)
 
         g = Adw.PreferencesGroup(title="Профили серверов",

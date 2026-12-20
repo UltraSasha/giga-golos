@@ -361,6 +361,24 @@ def clear_history() -> str:
     return "История очищена"
 
 
+WAKE_WORDS_TITLE = "Обращения"
+WAKE_WORDS_HINT = ("Через запятую. Одно слово срабатывает только после паузы и перед просьбой "
+                   "(«Голос, переведи…»), несколько слов — всегда.")
+
+
+def wake_words_text(words) -> str:
+    """Список обращений из настроек → строка для поля ввода."""
+    if isinstance(words, str):
+        return words
+    return ", ".join(w for w in (words or []) if isinstance(w, str))
+
+
+def parse_wake_words(text: str) -> list[str]:
+    """Строка из поля ввода → список обращений для wake_words (как его поймёт Мозг)."""
+    from pisar import brain
+    return brain.normalize_wake_words(text)
+
+
 class Settings:
     """Настройки в окне: правится self.cfg, на диск уходят только отличия от того,
     что было прочитано, иначе затёрли бы то, что за это время поменяли демон и трей."""

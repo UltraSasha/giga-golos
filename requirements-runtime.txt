@@ -1,0 +1,38 @@
+# Библиотеки диктовки: распознавание (giga_core.py), детектор голоса, настройки.
+# Общий список для install.sh и пакета .deb (pisar/runtime.py).
+#
+# Ставится ТОЛЬКО так:  pip install --no-deps -r requirements-runtime.txt
+# Здесь закреплены все пакеты вместе с зависимостями, поэтому --no-deps
+# ничего не теряет. Зато pip не тянет evdev за pynput: evdev собирается из
+# исходников и просит компилятор и заголовки ядра, а под X11 хватает python-xlib.
+#
+# Версии проверены на колёсах manylinux_2_28 x86_64 и aarch64 для Python
+# 3.10–3.14 (Ubuntu 22.04 … 26.04). onnxruntime новее 1.23 и numpy новее 2.2
+# уже не выпускают колёс для 3.10, numpy 2.5 — для 3.11.
+# Готовность среды пакета сверяется по сумме этого файла: после правки
+# списка первый запуск сам доставит библиотеки, модель качать заново не станет.
+
+onnxruntime==1.23.2 ; python_version < "3.11"
+onnxruntime==1.32.0 ; python_version >= "3.11"
+numpy==2.2.6 ; python_version < "3.11"
+numpy==2.4.6 ; python_version == "3.11"
+numpy==2.5.5 ; python_version >= "3.12"
+sentencepiece==0.2.3
+pyyaml==6.0.4
+
+# Зависимости onnxruntime.
+flatbuffers==26.12.11
+packaging==26.4
+protobuf==7.37.0
+coloredlogs==15.0.1 ; python_version < "3.11"
+humanfriendly==10.1 ; python_version < "3.11"
+sympy==1.14.0 ; python_version < "3.11"
+mpmath==1.3.0 ; python_version < "3.11"
+
+# Настройки читаются tomllib, а он появился только в Python 3.11.
+tomli==2.5.0 ; python_version < "3.11"
+
+# Клавиша и вставка под X11. Чистый Python, места почти не занимают.
+pynput==1.8.2
+python-xlib==0.33
+six==1.17.0

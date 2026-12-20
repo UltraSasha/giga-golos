@@ -1,0 +1,9 @@
+#!/bin/bash
+# Гига Голос: распознавание файла из терминала.  giga-golos-transcribe запись.ogg
+# Папку не меняем: пути к файлам в аргументах — от текущей.
+set -u
+. /usr/lib/giga-golos/common.sh
+
+ensure_runtime || exit 1
+load_env || exit 1
+exec "$PISAR_VENV_PYTHON" "$LIB/pisar.py" "$@"

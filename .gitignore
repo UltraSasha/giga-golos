@@ -1,0 +1,8 @@
+build/
+.venv/
+model/
+*.tar.gz
+ЗАМЕТКИ.md
+__pycache__/
+*.pyc
+*.deb

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Гига Голос — диктовка
+Name[en]=Giga Golos dictation
+Exec=/usr/bin/giga-golos-daemon
+Icon=io.github.ultrasasha.GigaGolos
+Terminal=false
+NoDisplay=true

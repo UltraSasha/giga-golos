@@ -1,0 +1,56 @@
+schema: spec-driven
+
+context: |
+  Language: ru
+  All artifacts must be written in ru.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+
+  Проект: Гига Голос для Linux (прежнее имя — Гига Писарь) — диктовка по горячей клавише
+  (распознавание GigaAM, локально, без интернета). Сайт: https://ultrasasha.github.io/giga-golos-site/
+  Основа — moznoazachem/giga-pisar-cli (giga_core.py, pisar.py, hotkey.py, install.sh); полная
+  версия — пакет pisar/ (демон, плашка, трей, окна, Мозг). Имена — в pisar/identity.py:
+  app id io.github.ultrasasha.GigaGolos, slug giga-golos (папки ~/.config/giga-golos,
+  ~/.local/share/giga-golos, пакет, сокет); старые имена — только для переноса (pisar/rename.py).
+  Пакет giga-golos (Conflicts/Replaces giga-pisar), команды giga-golos, giga-golos-daemon,
+  giga-golos-ctl, giga-golos-settings, giga-golos-history, giga-golos-transcribe.
+  Стек: Python 3.10+ в venv для демона и распознавания; GTK3 (плашка через XWayland,
+  буфер обмена и выделение через XWayland-помощника pisar/cliphelper.py) и GTK4 +
+  libadwaita ≥ 1.5 (окна; иначе запасные окна GTK3) на системном /usr/bin/python3 с PyGObject;
+  без Cairo.
+  Клавиша по умолчанию — F9, «диктовка с Enter» — Alt+F9. Wayland: портал GlobalShortcuts,
+  на GNOME 42–47 без портала — своё сочетание GNOME (giga-golos-ctl toggle, «нажал — нажал»);
+  вставка через /dev/uinput; X11: pynput, xclip. Обращение к Мозгу — «Голос, …» / «Гига Голос, …»
+  («Писарь» — обычное слово).
+  Целевая система: Ubuntu 22.04+ (пакет .deb, модель скачивается при первом запуске),
+  GNOME 50 Wayland проверен; Ubuntu 20.04 не поддерживается.
+  Ограничения:
+  - Мозг: только OpenAI-совместимые серверы, которые задаёт пользователь; никаких
+    зашитых провайдеров. Локальный Мозг (llama.cpp + Qwen3-4B) не скачивать и не
+    запускать при разработке.
+  - Ветка wayland — только поддержка Wayland, для PR автору; всё остальное — в ветке full.
+    Файлы openspec/ и .claude/ в ветку wayland не попадают.
+  - Ложная замена в тексте хуже пропущенной: при сомнении — не менять.
+  - Сообщения пользователю и комментарии в коде — по-русски.
+  - Тесты: pytest в tests/; GUI проверяет пользователь.
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing

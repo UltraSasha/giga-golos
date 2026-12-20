@@ -1,0 +1,13 @@
+[Unit]
+Description=Гига Голос — диктовка по горячей клавише
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/giga-golos-daemon
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target

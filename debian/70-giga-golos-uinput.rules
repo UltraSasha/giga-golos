@@ -1,0 +1,4 @@
+# Гига Голос: виртуальная клавиатура для вставки текста под Wayland.
+# uaccess даёт /dev/uinput только тому, кто сейчас сидит за компьютером;
+# чтения клавиатур (группы input) не нужно.
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"

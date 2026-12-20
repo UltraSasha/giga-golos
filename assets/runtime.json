@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "pip_mb": 45,
+  "model": {
+    "name": "GigaAM v4",
+    "url": "https://github.com/moznoazachem/giga-pisar-cli/releases/download/v1.1/gigaam-v4-onnx-int8.tar.gz",
+    "sha256": "dfbb74697a53c9d30d5f2ac840352e7876f7dfdaa8d556bc9472a978ccb1b165",
+    "size": 171505977,
+    "format": "tar.gz",
+    "dir": "gigaam-v4-onnx-int8",
+    "files": {
+      "v4_rnnt.yaml": {"size": null, "sha256": null},
+      "v4_rnnt_e2e_tokenizer.model": {"size": 14686, "sha256": "f547bcb38e071694ef1ddb25d9d40c86b4ab88cd0b16ab9fd52f27dd52c48e39"},
+      "v4_rnnt_advance.onnx": {"size": 12753376, "sha256": "43649577e02d8141d633e225c14479d603c42ccdf7eb6ce846af37eaebe2d7cc"},
+      "v4_rnnt_encoder.onnx": {"size": 240476065, "sha256": "5eee7bfcdd08217495453f9fee1b754bc3fbc4c60ae3eec3bf678cbf1d4beaa5"}
+    }
+  },
+  "model_v3": {
+    "name": "GigaAM v3",
+    "url": "https://github.com/moznoazachem/giga-pisar-cli/releases/download/v1.0/gigaam-v3-onnx-int8.tar.gz",
+    "sha256": "e5a75ab56ab6d3f3a70ab17dd1ce858fe8180597963839dc806014447483224c",
+    "size": 213643430,
+    "format": "tar.gz",
+    "dir": "gigaam-v3-onnx-int8"
+  },
+  "vad": {
+    "url": "https://github.com/snakers4/silero-vad/raw/v6.2.3/src/silero_vad/data/silero_vad.onnx",
+    "sha256": "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3",
+    "size": 2327524,
+    "file": "silero_vad.onnx"
+  }
+}

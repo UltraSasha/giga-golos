@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Гига Голос — настройки
+Name[en]=Giga Golos settings
+Exec=/usr/bin/giga-golos-settings
+Icon=io.github.ultrasasha.GigaGolos.Settings
+Terminal=false
+NoDisplay=true

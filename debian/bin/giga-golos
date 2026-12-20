@@ -1,0 +1,17 @@
+#!/bin/bash
+# Гига Голос: главное окно. Диктовка не запущена — сначала запустить её;
+# среды нет — сначала окно первого запуска.
+set -u
+. /usr/lib/giga-golos/common.sh
+
+migrate_install_sh
+ensure_runtime || exit 1
+load_env || true
+
+if ! daemon_alive; then
+    systemctl --user start "app-$APP_ID@autostart.service" 2>/dev/null \
+        || setsid -f /usr/bin/giga-golos-daemon
+    for _ in $(seq 40); do daemon_alive && break; sleep 0.25; done
+fi
+cd "$LIB" || exit 1
+exec /usr/bin/python3 -m pisar.launch main "$@"

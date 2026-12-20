@@ -1,0 +1,26 @@
+Package: giga-golos
+Version: @VERSION@
+Architecture: all
+Maintainer: UltraSasha <167632608+UltraSasha@users.noreply.github.com>
+Installed-Size: @INSTALLED_SIZE@
+Depends: python3 (>= 3.10), python3-venv, python3-gi, gir1.2-gtk-3.0, wl-clipboard, xclip, pulseaudio-utils | pipewire-bin, python3-tomli | python3 (>= 3.11), libglib2.0-bin, dconf-cli
+Recommends: gir1.2-gtk-4.0, gir1.2-adw-1, gir1.2-ayatanaappindicator3-0.1, gnome-shell-extension-appindicator
+Conflicts: giga-pisar
+Replaces: giga-pisar
+Breaks: giga-pisar
+Section: sound
+Priority: optional
+Homepage: https://github.com/UltraSasha/giga-golos
+Description: offline Russian speech-to-text dictation on a hotkey
+ Giga Golos (Гига Голос) types what you say into the active window.
+ Press the hotkey, speak, press again: speech is recognized locally by
+ the GigaAM model and pasted. Works on GNOME under Wayland and X11.
+ The model and Python dependencies are downloaded on first start into
+ ~/.local/share/giga-golos; the package itself needs no network.
+ Based on Giga Pisar (github.com/moznoazachem/giga-pisar-cli, MIT) and
+ replaces the giga-pisar package.
+ .
+ Гига Голос — диктовка по горячей клавише: нажал, сказал, нажал ещё
+ раз — текст вставился в активное окно. Распознавание на своём
+ компьютере, без сети. Модель скачивается при первом запуске.
+ Основан на Гига Писаре (MIT) и заменяет пакет giga-pisar.

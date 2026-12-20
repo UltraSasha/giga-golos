@@ -1,0 +1,21 @@
+#!/bin/sh
+# Гига Голос: после установки. Сети здесь нет и быть не должно.
+set -e
+
+if [ "$1" = "configure" ]; then
+    # Доступ к /dev/uinput сразу, без перезагрузки: модуль и правило udev.
+    modprobe uinput 2>/dev/null || true
+    if [ -d /run/udev ] && command -v udevadm >/dev/null 2>&1; then
+        udevadm control --reload-rules 2>/dev/null || true
+        udevadm trigger --subsystem-match=misc --sysname-match=uinput 2>/dev/null || true
+        udevadm settle --timeout=5 2>/dev/null || true
+    fi
+    if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+        gtk-update-icon-cache -q -t /usr/share/icons/hicolor 2>/dev/null || true
+    fi
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database -q /usr/share/applications 2>/dev/null || true
+    fi
+fi
+
+exit 0

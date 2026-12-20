@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Гига Голос
+Name[en]=Giga Golos
+Comment=Диктовка по горячей клавише
+Comment[en]=Dictation on a hotkey
+Keywords=голос;диктовка;писарь;dictation;voice;golos;pisar;
+Exec=/usr/bin/giga-golos
+Icon=io.github.ultrasasha.GigaGolos
+Terminal=false
+StartupNotify=true
+Categories=Utility;Accessibility;

@@ -1,0 +1,18 @@
+#!/bin/bash
+# Гига Голос: диктовка по горячей клавише (демон).
+#   giga-golos-daemon             запустить демон (так его запускает автозапуск)
+#   giga-golos-daemon --rebind …  команды hotkey.py, вывод — в терминал
+set -u
+. /usr/lib/giga-golos/common.sh
+
+migrate_install_sh
+ensure_runtime || exit 1
+load_env || exit 1
+
+# С аргументами (--rebind, --show ...) — команда, её вывод нужен в терминале.
+if [ $# -gt 0 ]; then exec "$PISAR_VENV_PYTHON" "$LIB/hotkey.py" "$@"; fi
+# Без XDG_RUNTIME_DIR лог в ~/.cache, а не в общий /tmp под известным именем.
+LOG="${XDG_RUNTIME_DIR:-$HOME/.cache}"
+mkdir -p "$LOG"
+cd "$LIB" || exit 1
+exec "$PISAR_VENV_PYTHON" -m pisar.daemon > "$LOG/giga-golos-daemon.log" 2>&1

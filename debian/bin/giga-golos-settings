@@ -1,0 +1,7 @@
+#!/bin/bash
+# Гига Голос: окно настроек (оформление GTK4 или GTK3 выбирает pisar.launch).
+set -u
+. /usr/lib/giga-golos/common.sh
+
+cd "$LIB" || exit 1
+exec /usr/bin/python3 -m pisar.launch settings "$@"

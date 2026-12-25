@@ -649,6 +649,11 @@ class SettingsWindow(Adw.PreferencesWindow):
         self._lb_refresh()
 
     # ── Словарь
+    # Записи — данные (self.ddata: [ключ, значение, по смыслу]); строки на экране рисуются
+    # порциями по DICT_CHUNK (≈ два экрана) и дорисовываются при прокрутке к концу:
+    # тысячи Gtk.Entry разом открывались долго и вешали окно.
+    DICT_CHUNK = 40
+
     def _page_dictionary(self):
         p = Adw.PreferencesPage(title="Словарь", icon_name="accessories-dictionary-symbolic")
         self.dgroup = Adw.PreferencesGroup(
@@ -658,7 +663,7 @@ class SettingsWindow(Adw.PreferencesWindow):
                         "(«питон» → Python, но не змея).")
         add = Gtk.Button(label="Добавить")
         add.add_css_class("suggested-action")
-        add.connect("clicked", lambda *_: self._dict_row("", "", focus=True))
+        add.connect("clicked", self._dict_add)
         starter = Gtk.Button(label="Добавить готовый словарь",
                              tooltip_text="IT-термины, бренды, сокращения, география. "
                                           "Ваши записи не трогаются.")
@@ -674,43 +679,102 @@ class SettingsWindow(Adw.PreferencesWindow):
         buttons.append(clear)
         self.dgroup.add(buttons)
         self.dsearch = Gtk.SearchEntry(placeholder_text="Найти в словаре", margin_bottom=6)
-        self.dsearch.connect("search-changed", self._filter_dict)
+        self.dsearch.connect("changed", self._filter_dict)
         self.dgroup.add(self.dsearch)
+        self.dcount = Gtk.Label(xalign=0, margin_bottom=6)
+        self.dcount.add_css_class("dim-label")
+        self.dgroup.add(self.dcount)
+        self.dlist = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.dgroup.add(self.dlist)
         p.add(self.dgroup)
-        self.drows = []
-        for k, v, ctx in uc.dictionary_rows():
-            self._dict_row(k, v, ctx=ctx)
+        self.ddata = [[k, v, ctx] for k, v, ctx in uc.dictionary_rows()]
+        self.drows = []            # видимые строки: (запись, box)
+        self.dquery = None         # запрос, по которому построены видимые строки
+        self.dfilter_id = 0
+        self.dmatch = self.ddata  # записи под запрос (без запроса — все)
+        self.dmore_id = 0
+        self._render_dict()
         self.add(p)
+        sw = p.get_first_child()
+        while sw is not None and not isinstance(sw, Gtk.ScrolledWindow):
+            sw = sw.get_first_child()
+        self.dadj = sw.get_vadjustment() if sw else None
+        if self.dadj:
+            self.dadj.connect("value-changed", self._dict_scrolled)
+            self.dadj.connect("changed", self._dict_scrolled)
+
+    def _dict_scrolled(self, *_):
+        adj = self.dadj
+        near_end = adj.get_value() + 2 * adj.get_page_size() >= adj.get_upper()
+        if near_end and len(self.drows) < len(self.dmatch) and not self.dmore_id:
+            # не из обработчика прокрутки: добавление строк само меняет adjustment
+            self.dmore_id = GLib.idle_add(self._dict_more)
+
+    def _dict_more(self):
+        self.dmore_id = 0
+        n = len(self.drows)
+        for rec in self.dmatch[n:n + self.DICT_CHUNK]:
+            self._dict_row(rec)
+        return False
+
+    def _render_dict(self):
+        """Пересоздать видимые строки по запросу поиска — разом, не по одной."""
+        if self.dfilter_id:
+            GLib.source_remove(self.dfilter_id)
+            self.dfilter_id = 0
+        q = self.dsearch.get_text().strip().lower()
+        self.dquery = q
+        for _rec, box in self.drows:
+            self.dlist.remove(box)
+        self.drows = []
+        self.dmatch = [r for r in self.ddata if uc.row_matches(q, r[0], r[1])] if q else self.ddata
+        self._dict_more()
+        self._dict_count()
+        if getattr(self, "dadj", None):
+            self.dadj.set_value(0)
+        return False
+
+    def _dict_count(self):
+        n = len(self.dmatch)
+        self.dcount.set_label(f"Найдено: {n}" if self.dquery else f"Записей: {n}")
+
+    def _filter_dict(self, *_):
+        # Строки пересоздаются через ~200 мс после ввода, а не на каждую букву.
+        if self.dfilter_id:
+            GLib.source_remove(self.dfilter_id)
+            self.dfilter_id = 0
+        if self.dsearch.get_text().strip().lower() != self.dquery:
+            self.dfilter_id = GLib.timeout_add(200, self._render_dict)
+
+    def _dict_add(self, *_):
+        self.ddata.insert(0, ["", "", False])
+        self.dsearch.set_text("")      # новая запись должна быть видна
+        self._render_dict()
+        self.changed(dictionary=True)
+        if self.drows:
+            self.drows[0][1].get_first_child().grab_focus()
 
     def _clear_dict(self, *_):
-        if not self.drows:
+        if not self.ddata:
             self.toast("Словарь и так пуст")
             return
         dlg = Adw.AlertDialog(heading="Очистить словарь?",
-                              body=f"Удалятся все записи ({len(self.drows)}), и ваши, и из готового словаря. "
+                              body=f"Удалятся все записи ({len(self.ddata)}), и ваши, и из готового словаря. "
                                    "Готовый словарь потом можно добавить снова.")
         dlg.add_response("cancel", "Отмена")
         dlg.add_response("clear", "Очистить")
         dlg.set_response_appearance("clear", Adw.ResponseAppearance.DESTRUCTIVE)
         dlg.set_default_response("cancel")
         dlg.set_close_response("cancel")
-
-        def on_response(_d, resp):
-            if resp != "clear":
-                return
-            for _a, _b, _c, box in self.drows:
-                self.dgroup.remove(box)
-            self.drows.clear()
-            self.st.clearing = True        # пустой словарь записать можно: это явное «Очистить»
-            self.changed(dictionary=True)
-            self.toast("Словарь очищен")
-        dlg.connect("response", on_response)
+        dlg.connect("response", lambda _d, resp: resp == "clear" and self._do_clear_dict())
         dlg.present(self)
 
-    def _filter_dict(self, *_):
-        q = self.dsearch.get_text().strip().lower()
-        for a, b, _c, box in self.drows:
-            box.set_visible(uc.row_matches(q, a.get_text(), b.get_text()))
+    def _do_clear_dict(self):
+        self.ddata.clear()
+        self._render_dict()
+        self.st.clearing = True        # пустой словарь записать можно: это явное «Очистить»
+        self.changed(dictionary=True)
+        self.toast("Словарь очищен")
 
     def _add_starter(self, *_):
         try:
@@ -718,13 +782,14 @@ class SettingsWindow(Adw.PreferencesWindow):
         except (OSError, ValueError) as e:
             self.toast(f"Готовый словарь не найден: {e}")
             return
-        added = uc.new_rows([a.get_text() for a, *_ in self.drows], rows)
-        for k, v, ctx in added:
-            self._dict_row(k, v, ctx=ctx)
+        added = uc.new_rows([r[0] for r in self.ddata], rows)
+        self.ddata.extend([k, v, ctx] for k, v, ctx in added)
+        self._render_dict()
         self.changed(dictionary=True)
         self.toast(f"Добавлено записей: {len(added)}" if added else "Всё из готового словаря уже есть")
 
-    def _dict_row(self, k, v, focus=False, ctx=False):
+    def _dict_row(self, rec):
+        k, v, ctx = rec
         box = Gtk.Box(spacing=8, margin_top=3, margin_bottom=3)
         a, b = Gtk.Entry(text=k, hexpand=True), Gtk.Entry(text=v, hexpand=True)
         c = Gtk.CheckButton(label="по смыслу", active=ctx,
@@ -737,24 +802,31 @@ class SettingsWindow(Adw.PreferencesWindow):
         box.append(b)
         box.append(c)
         box.append(rm)
-        row = (a, b, c, box)
+        row = (rec, box)
         self.drows.append(row)
-        self.dgroup.add(box)
-        for e in (a, b):
-            e.connect("changed", lambda *_: self.changed(dictionary=True))
-        c.connect("toggled", lambda *_: self.changed(dictionary=True))
+        self.dlist.append(box)
+
+        def edit(i, value):
+            rec[i] = value
+            self.changed(dictionary=True)
+        a.connect("changed", lambda w: edit(0, w.get_text()))
+        b.connect("changed", lambda w: edit(1, w.get_text()))
+        c.connect("toggled", lambda w: edit(2, w.get_active()))
 
         def remove(*_):
+            # по тождеству: одинаковые записи (например, две пустые) — разные объекты
+            self.ddata[:] = [r for r in self.ddata if r is not rec]
+            if self.dmatch is not self.ddata:
+                self.dmatch[:] = [r for r in self.dmatch if r is not rec]
             self.drows.remove(row)
-            self.dgroup.remove(box)
+            self.dlist.remove(box)
+            self._dict_count()
             self.changed(dictionary=True)
         rm.connect("clicked", remove)
-        if focus:
-            a.grab_focus()
 
     def _dict_pairs(self):
         """(всегда, по смыслу) — два словаря."""
-        return uc.dict_pairs((a.get_text(), b.get_text(), c.get_active()) for a, b, c, _box in self.drows)
+        return uc.dict_pairs((k, v, ctx) for k, v, ctx in self.ddata)
 
     # ── Автозапуск
     def _page_autostart(self):

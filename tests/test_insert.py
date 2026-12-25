@@ -121,7 +121,33 @@ def test_brain_failure_on_selection_put_fails(monkeypatch, tmp_path):
     class NoClipboard(FakeBackend):
         def put(self, sel, data, target=""):
             raise FileNotFoundError("wl-copy")
-    me = make_daemon(NoClipboard(("text/plain", b"")), monkeypatch, tmp_path, "сказанное")
+    me = make_daemon(NoClipboard(("text/plain", b"")), monkeypatch, tmp_path, "сделай короче")
     daemon.Daemon.process(me, b"\0" * 3200, 2.0, False, "выделенный текст")
-    assert me.remembered == ["сказанное"] and me.last_inserted == ""
+    assert me.remembered == ["сделай короче"] and me.last_inserted == ""
     assert me.hints and "в истории" in me.hints[-1]
+
+
+def test_dictation_is_not_lost_to_copied_text(monkeypatch, tmp_path):
+    """Скопировал текст, вставил и диктует дальше: вставиться должно сказанное."""
+    said = "я сегодня посмотрел отчёт и думаю что его надо немного доработать"
+    me = make_daemon(FakeBackend(("text/plain", b"copied")), monkeypatch, tmp_path, said)
+    got = []
+    me.brain_usable = lambda: False
+    me.insert = lambda text, replace_selection, send: got.append((text.strip(), replace_selection))
+    me.selection = types.SimpleNamespace(forget=lambda: None)
+    copied = daemon.Selected("copied")
+    copied.copied = True
+    daemon.Daemon.process(me, b"\0" * 3200, 2.0, False, copied)
+    assert got == [(said, False)] and me.remembered == [said]
+
+
+def test_any_words_are_a_command_over_real_selection(monkeypatch, tmp_path):
+    """Настоящее выделение: командой считаются любые слова, без обращения и любой длины."""
+    said = "мне кажется тут стоило бы написать помягче и убрать лишние подробности из конца абзаца"
+    me = make_daemon(FakeBackend(("text/plain", b"x")), monkeypatch, tmp_path, said)
+    asked, got = [], []
+    me.brain_run = lambda body, cmd, sel: (asked.append((body, cmd, sel)), ("готово", None))[1]
+    me.insert = lambda text, replace_selection, send: got.append((text, replace_selection))
+    me.selection = types.SimpleNamespace(forget=lambda: None)
+    daemon.Daemon.process(me, b"\0" * 3200, 2.0, False, daemon.Selected("выделенный абзац"))
+    assert asked == [("выделенный абзац", said, True)] and got == [("готово", True)]

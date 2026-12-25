@@ -346,6 +346,11 @@ def strip_address(text: str) -> str:
     return text.strip().rstrip(".!")
 
 
+def has_address(text: str) -> bool:
+    """Сказанное начинается с обращения («Голос, …»)."""
+    return strip_address(text) != text.strip().rstrip(".!")
+
+
 def action_label(command: str | None) -> str:
     """Что написано на плашке, пока модель работает."""
     c = (command or "").lower()

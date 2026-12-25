@@ -26,6 +26,7 @@
 from __future__ import annotations
 
 import io
+import hashlib
 import json
 import os
 import queue
@@ -168,6 +169,11 @@ class Overlay:
 
 # ─────────────────────────── выделенный текст ───────────────────────────
 
+class Selected(str):
+    """Выделенный текст; copied — он же лежит в буфере обмена, то есть его копировали."""
+    copied = False
+
+
 class Selection:
     """Выделенный текст — это PRIMARY. Но PRIMARY живёт, пока не выделят
     что-то другое: выделенное час назад превращало бы любую диктовку в
@@ -176,19 +182,39 @@ class Selection:
 
     def __init__(self, wayland: bool):
         self.changed_at = 0.0
+        self.seen = None               # отпечаток последнего выделения (сам текст не храним)
+        self.changed = threading.Event()
         self.ours = b""
         self.wayland = wayland
         threading.Thread(target=self._watch, daemon=True).start()
 
     def _primary_changed(self, sel: str) -> None:
         if sel == "primary":
+            self.changed.set()
+
+    def _note_changes(self) -> None:
+        """Сигнал о смене PRIMARY приходит и без нового выделения (например, при переходе
+        между окнами). Свежим считаем, только если изменилось содержимое."""
+        while True:
+            self.changed.wait()
+            time.sleep(0.1)            # пока тянут мышью, сигналы идут пачкой
+            self.changed.clear()
+            self._note(daemon.backend.grab("primary"))
+
+    def _note(self, got) -> None:
+        mark = hashlib.sha256(got[1]).digest() if got and got[1].strip() else None
+        if mark is not None and mark != self.seen:
+            self.seen = mark
             self.changed_at = time.monotonic()
 
     def _watch(self) -> None:
         clip = getattr(daemon.backend, "clip", None) if self.wayland else None
         if clip is not None:
             # Помощник XWayland сам сообщает о новом выделении (GNOME не умеет wl-paste --watch).
+            self._note(daemon.backend.grab("primary"))
+            self.changed_at = 0.0      # выделенное до запуска — не свежее
             daemon.backend.on_selection_change = self._primary_changed
+            threading.Thread(target=self._note_changes, daemon=True).start()
             return
         if self.wayland and shutil.which("wl-paste"):
             # wl-paste --watch запускает команду при каждой смене PRIMARY.
@@ -207,6 +233,10 @@ class Selection:
             last = cur
             time.sleep(0.5)
 
+    def forget(self) -> None:
+        """После вставки прежнего выделения на экране уже нет."""
+        self.changed_at = 0.0
+
     def take(self) -> str | None:
         if time.monotonic() - self.changed_at > SELECTION_FRESH:
             return None
@@ -216,7 +246,10 @@ class Selection:
         data = got[1]
         if not data.strip() or data == self.ours:
             return None
-        return data.decode(errors="replace")[:20000]
+        clip = daemon.backend.grab("clipboard")
+        text = Selected(data.decode(errors="replace")[:20000])
+        text.copied = bool(clip and clip[1].strip() == data.strip())
+        return text
 
 
 # ─────────────────────────── громкость ───────────────────────────
@@ -392,6 +425,7 @@ class Daemon:
         return self.rec is not None
 
     def down(self, send: bool = False) -> None:
+        t0 = time.monotonic()
         if config.mtime() != self.cfg_mtime:
             self.reload()
         self.want_send = send
@@ -409,7 +443,10 @@ class Daemon:
         self.rec = (proc, buf, reader)
         reader.start()
         self.state = "listening"
+        t_rec = time.monotonic()
         self.overlay.send(show="listening", level=-60)
+        log(f"нажатие: запись через {(t_rec - t0) * 1000:.0f} мс, плашке сказано через "
+            f"{(time.monotonic() - t0) * 1000:.0f} мс")
         if self.cfg.get("duck_volume", True):
             # После стартового сигнала: иначе он сам оказался бы приглушён.
             rec = self.rec
@@ -596,6 +633,9 @@ class Daemon:
         raw = text
         edited_selection = brain_command = False
         failure = None
+        if selected and getattr(selected, "copied", False) and not brain.has_address(text):
+            log("этот текст скопировали, а не выделили для правки — обычная диктовка")
+            selected = None
         if selected:
             log(f"Мозг над выделенным, {len(selected)} симв.")
             answer, failure = self.brain_run(selected, brain.strip_address(text), True)
@@ -617,6 +657,8 @@ class Daemon:
                 self.overlay.hint(f"Мозг не справился: {failure}. Выделенное не тронуто, "
                                   f"сказанное — {where}", 7000)
                 return
+            if len(text.split()) > 5:
+                self.remember(text.strip())   # если это всё же была диктовка — она в истории
             text, edited_selection = answer, True
         elif self.brain_usable():
             cmd = brain.parse_command(text)
@@ -642,6 +684,7 @@ class Daemon:
         self.overlay.send(hide=True)
         self.remember(text.strip())
         self.insert(text, replace_selection=edited_selection, send=send)
+        self.selection.forget()
         self.last_text, self.last_raw = text.strip(), raw
         self.last_inserted = "" if edited_selection else text
         self.last_at = time.monotonic()
@@ -871,6 +914,8 @@ class Daemon:
         # Плашку запускаем сразу: её окно должно успеть стать прозрачным до первой записи,
         # иначе первая же диктовка мелькнёт чёрным прямоугольником.
         self.overlay.send(warm=True)
+        # Детектор голоса грузится ~0,8 с: заранее, а не при первом нажатии клавиши.
+        threading.Thread(target=self._vad_stream, daemon=True).start()
         self.selection = Selection(self.wayland)
         self.recognizer = Recognizer()
         threading.Thread(target=self.worker, daemon=True).start()
